@@ -17,9 +17,9 @@ const templateSchema = z
     name: z.string().describe('Meta-approved template name.'),
     language: z.string().describe('Template language code, e.g. "en_US".'),
     params: z
-      .array(z.string())
+      .union([z.array(z.string()), z.record(z.string(), z.unknown())])
       .optional()
-      .describe('Positional body variables, in order.'),
+      .describe('Positional body variables or structured header/body/button params.'),
   })
   .describe('Template payload — required when type is "template".');
 
@@ -32,6 +32,10 @@ export function registerWriteTools(server: McpServer, client: WacrmClient): void
         'Send a WhatsApp message to a phone number (E.164, e.g. +14155550123). The contact and conversation are found-or-created automatically. Use type "text" for a free-form message (only valid inside the 24-hour customer-service window), or "template" to send an approved template (required to open a new conversation). Media types (image/video/document/audio) require a media_url. This sends a real message to a real person — confirm the recipient and content with the user before calling.',
       inputSchema: {
         to: z.string().describe('Recipient phone number in E.164 format, e.g. +14155550123.'),
+        name: z
+          .string()
+          .optional()
+          .describe('Optional contact name used when creating a new contact.'),
         type: z
           .enum(['text', 'template', 'image', 'video', 'document', 'audio'])
           .default('text')
@@ -42,9 +46,12 @@ export function registerWriteTools(server: McpServer, client: WacrmClient): void
           .describe('Message body for "text", or the caption for a media type.'),
         media_url: z
           .string()
-          .url()
+          .refine(
+            (v) => v.startsWith('/api/media/') || /^https?:\/\/.+/.test(v),
+            'Must be an http(s):// URL or a relative /api/media/... path',
+          )
           .optional()
-          .describe('Publicly reachable URL of the media file (required for media types).'),
+          .describe('Publicly reachable URL or /api/media/... path (required for media types).'),
         filename: z.string().optional().describe('File name for a "document" send.'),
         template: templateSchema.optional(),
         reply_to_message_id: z
